@@ -614,6 +614,35 @@ cmd3"
   rm "${BUILDKITE_ENV_FILE}"
 }
 
+@test "Run with propagate environment forwards the agent endpoint and request headers" {
+  export BUILDKITE_COMMAND=pwd
+  export BUILDKITE_ENV_FILE=/tmp/test_env
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_RUN=myservice
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_CHECK_LINKED_CONTAINERS=false
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_PROPAGATE_ENVIRONMENT=true
+  export BUILDKITE_AGENT_ENDPOINT=https://agent.example.com/v3
+  export BUILDKITE_REQUEST_HEADER_BUILDKITE_PIPELINES_SHARD_ID=018
+
+  echo "VAR0=1" > "${BUILDKITE_ENV_FILE}"
+
+  stub docker \
+    "compose -f docker-compose.yml -p buildkite1111 up -d --scale myservice=0 myservice : echo ran myservice dependencies" \
+    "compose -f docker-compose.yml -p buildkite1111 run --name buildkite1111_myservice_build_1 -e VAR0 -e BUILDKITE_AGENT_ENDPOINT -e BUILDKITE_REQUEST_HEADER_BUILDKITE_PIPELINES_SHARD_ID -T --rm myservice /bin/sh -e -c 'pwd' : echo ran myservice"
+
+  stub buildkite-agent \
+    "meta-data exists docker-compose-plugin-built-image-tag-myservice : exit 1"
+
+  run "$PWD"/hooks/command
+
+  assert_success
+  assert_output --partial "ran myservice"
+
+  unstub docker
+  unstub buildkite-agent
+
+  rm "${BUILDKITE_ENV_FILE}"
+}
+
 @test "Run with a prebuilt image" {
   export BUILDKITE_PLUGIN_DOCKER_COMPOSE_RUN=myservice
   export BUILDKITE_COMMAND=pwd
@@ -1223,6 +1252,33 @@ cmd3"
   stub docker \
     "compose -f docker-compose.yml -p buildkite1111 up -d --scale myservice=0 myservice : echo ran myservice dependencies" \
     "compose -f docker-compose.yml -p buildkite1111 run --name buildkite1111_myservice_build_1 -T --rm -e BUILDKITE_JOB_ID -e BUILDKITE_BUILD_ID -e BUILDKITE_AGENT_ACCESS_TOKEN -v $BATS_MOCK_TMPDIR/bin/buildkite-agent:/usr/bin/buildkite-agent -e BUILDKITE_AGENT_JOB_API_SOCKET -e BUILDKITE_AGENT_JOB_API_TOKEN -v $BUILDKITE_AGENT_JOB_API_SOCKET:$BATS_MOCK_TMPDIR/agent.sock myservice : echo ran myservice"
+
+  stub buildkite-agent \
+    "meta-data exists docker-compose-plugin-built-image-tag-myservice : exit 1"
+
+  run "$PWD"/hooks/command
+
+  assert_success
+  assert_output --partial "ran myservice"
+
+  unstub docker
+  unstub buildkite-agent
+}
+
+@test "Run with mount-buildkite-agent forwards the agent endpoint and request headers" {
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_RUN=myservice
+  export BUILDKITE_COMMAND=""
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_CHECK_LINKED_CONTAINERS=false
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_CLEANUP=false
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_MOUNT_BUILDKITE_AGENT=true
+  export BUILDKITE_AGENT_ENDPOINT=https://agent.example.com/v3
+  export BUILDKITE_REQUEST_HEADER_BUILDKITE_PIPELINES_SHARD_ID=018
+  export BUILDKITE_REQUEST_HEADER_X_OTHER=abc
+  export BUILDKITE_REQUEST_HEADERS_NOT_A_HEADER=nope
+
+  stub docker \
+    "compose -f docker-compose.yml -p buildkite1111 up -d --scale myservice=0 myservice : echo ran myservice dependencies" \
+    "compose -f docker-compose.yml -p buildkite1111 run --name buildkite1111_myservice_build_1 -T --rm -e BUILDKITE_JOB_ID -e BUILDKITE_BUILD_ID -e BUILDKITE_AGENT_ACCESS_TOKEN -v $BATS_MOCK_TMPDIR/bin/buildkite-agent:/usr/bin/buildkite-agent -e BUILDKITE_AGENT_ENDPOINT -e BUILDKITE_REQUEST_HEADER_BUILDKITE_PIPELINES_SHARD_ID -e BUILDKITE_REQUEST_HEADER_X_OTHER myservice : echo ran myservice"
 
   stub buildkite-agent \
     "meta-data exists docker-compose-plugin-built-image-tag-myservice : exit 1"

@@ -150,3 +150,14 @@ function upload_container_logs() {
     fi
   fi
 }
+
+# Prints the names of the env vars the buildkite-agent CLI needs to reach the
+# right Agent API: the endpoint, and the request headers (such as the shard ID)
+# that the agent exports as BUILDKITE_REQUEST_HEADER_<NAME>. Header names come
+# from the server, so match the prefix instead of listing names.
+agent_api_env_vars() {
+  if [[ -n "${BUILDKITE_AGENT_ENDPOINT:-}" ]] ; then
+    echo "BUILDKITE_AGENT_ENDPOINT"
+  fi
+  compgen -e BUILDKITE_REQUEST_HEADER_ || true
+}
