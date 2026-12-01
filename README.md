@@ -107,6 +107,8 @@ Whether or not to automatically propagate all pipeline environment variables int
 
 **Important**: only pipeline environment variables will be propagated (what you see in the Buildkite UI, those listed in `$BUILDKITE_ENV_FILE`). This does not include variables exported in preceding `environment` hooks. If you wish for those to be propagated you will need to list them specifically or use `env-propagation-list`.
 
+`BUILDKITE_AGENT_ENDPOINT` and any `BUILDKITE_REQUEST_HEADER_*` variables are also propagated when set, so `buildkite-agent` commands in the container reach the same Agent API as the host agent.
+
 #### `propagate-aws-auth-tokens` (run only, boolean)
 
 Whether or not to automatically propagate aws authentication environment variables into the Docker container. Avoiding the need to be specified with `environment`. This is useful for example if you are using an assume role plugin or you want to pass the role of an agent running in ECS or EKS to the Docker container.
@@ -169,7 +171,7 @@ Default: `false`
 
 #### `mount-buildkite-agent` (run only, boolean)
 
-Whether to automatically mount the `buildkite-agent` binary and associated environment variables from the host agent machine into the container.
+Whether to automatically mount the `buildkite-agent` binary and associated environment variables from the host agent machine into the container. This propagates `BUILDKITE_JOB_ID`, `BUILDKITE_BUILD_ID`, `BUILDKITE_AGENT_ACCESS_TOKEN`, the job API socket variables, and, when set, `BUILDKITE_AGENT_ENDPOINT` and any `BUILDKITE_REQUEST_HEADER_*` variables (such as the header that routes requests to the right Agent API shard).
 
 Default: `false`
 
