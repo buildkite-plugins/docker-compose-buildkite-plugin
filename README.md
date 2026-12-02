@@ -143,6 +143,24 @@ Whether to skip the repository checkout phase. This is useful for steps that use
 
 **Important**: as the code repository will not be available in the step, you need to ensure that any files used (like the Docker Compose files or scripts to be executed) are present in some other way (like using artifacts or pre-baked into the images used).
 
+#### `skip-build-if-exists` (build only, boolean)
+
+Before building, check with `docker manifest inspect` whether the images a service is pushed to are already in the registry, and if they all are, skip building and pushing that service. The metadata for the service (and any `build-alias`) is still set to the existing image, so later `run` steps use it as if it had just been pushed. This is meant for build and push steps where the tag identifies the content of the image, like a hash of its Dockerfile:
+
+```yaml
+steps:
+  - label: ":docker: Build the CI image"
+    plugins:
+      - docker-compose#v5.17.1:
+          build: ci
+          push: "ci:my.registry/ci:${CI_IMAGE_HASH}"
+          skip-build-if-exists: true
+```
+
+Each service is checked on its own, and only the ones that are missing get built. Only `push` entries in the `service:image:tag` form can be checked, so a service pushed without a tag is always built. If the registry answers that the image does not exist the service is built and pushed as usual, and any other error (like missing credentials for the registry) is printed as a warning and the service is built as if this option was off. With `bake`, the `image` of each service in the Compose config is checked instead.
+
+The default is `false`.
+
 #### `skip-pull` (build and run only, boolean)
 
 Completely avoid running any `pull` command. Images being used will need to be present in the machine from before or have been built in the same step. Could be useful to avoid hitting rate limits when you can be sure the operation is unnecessary. Note that it is possible other commands run in the plugin's lifecycle will trigger a pull of necessary images.

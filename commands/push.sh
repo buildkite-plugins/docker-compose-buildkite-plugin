@@ -41,13 +41,20 @@ prebuilt_image_namespace="$(plugin_read_config PREBUILT_IMAGE_NAMESPACE 'docker-
 
 # Then we figure out what to push, and where
 for line in $(plugin_read_list PUSH) ; do
-  if [[ "$(plugin_read_config EXPAND_PUSH_VARS 'false')" == "true" ]]; then
-    push_target=$(eval echo "$line")
-  else
-    push_target="$line"
-  fi
+  push_target="$(expand_push_target "$line")"
   IFS=':' read -r -a tokens <<< "$push_target"
   service_name=${tokens[0]}
+
+  # skip-build-if-exists found the image already in the registry, so the
+  # service was not built: just point later steps at it
+  # shellcheck disable=SC2154
+  if in_array "${service_name}" "${skipped_services[@]+"${skipped_services[@]}"}"; then
+    target_image="$(IFS=:; echo "${tokens[*]:1}")"
+    echo "~~~ :docker: Skipping push of ${target_image}, it already exists"
+    set_prebuilt_image "${prebuilt_image_namespace}" "${service_name}" "${target_image}"
+    continue
+  fi
+
   service_image="$(compose_image_for_service "$service_name")"
 
   if [ -n "${service_image}" ]; then # service has an image
