@@ -48,7 +48,9 @@ expand_push_target() {
 
 # Used by skip-build-if-exists: succeeds only if every given image of the
 # service is already in its registry. An image without a tag, or one that can't
-# be checked, means the service is built as usual.
+# be checked, means the service is built as usual. docker manifest inspect also
+# answers "no such manifest" when the registry refuses access, so that case
+# can't be told apart from a missing image.
 images_already_pushed() {
   local service="$1"
   shift
@@ -72,7 +74,7 @@ images_already_pushed() {
     fi
 
     if grep -qiE 'no such manifest|manifest unknown' <<< "${output}"; then
-      echo "~~~ :docker: Image ${image} does not exist yet, building ${service}"
+      echo "~~~ :docker: Image ${image} not found in the registry, building ${service}"
     else
       echo "+++ :warning: Could not check whether ${image} exists, building ${service}"
       echo "${output}"

@@ -60,7 +60,7 @@ teardown() {
   run "$PWD"/hooks/command
 
   assert_success
-  assert_output --partial "Image my.repository/myservice:abc123 does not exist yet, building myservice"
+  assert_output --partial "Image my.repository/myservice:abc123 not found in the registry, building myservice"
   assert_output --partial "built myservice"
   assert_output --partial "pushed myservice"
   assert_output --partial "recorded my.repository/myservice:abc123"
@@ -88,7 +88,7 @@ teardown() {
   run "$PWD"/hooks/command
 
   assert_success
-  assert_output --partial "does not exist yet, building myservice"
+  assert_output --partial "not found in the registry, building myservice"
   refute_output --partial "Could not check"
   assert_output --partial "built myservice"
 

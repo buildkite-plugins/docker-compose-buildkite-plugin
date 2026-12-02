@@ -157,7 +157,9 @@ steps:
           skip-build-if-exists: true
 ```
 
-Each service is checked on its own, and only the ones that are missing get built. Only `push` entries in the `service:image:tag` form can be checked, so a service pushed without a tag is always built. If the registry answers that the image does not exist the service is built and pushed as usual, and any other error (like missing credentials for the registry) is printed as a warning and the service is built as if this option was off. With `bake`, the `image` of each service in the Compose config is checked instead.
+Each service is checked on its own, and only the ones that are missing get built. Only `push` entries in the `service:image:tag` form can be checked, so a service pushed without a tag is always built. If the registry answers that the image does not exist the service is built and pushed as usual, and any other error (like the registry not being reachable) is printed as a warning and the service is built as if this option was off. Note that `docker manifest inspect` reports a registry refusing access (like wrong or expired credentials) the same way as a missing image, so in that case the service is built without a warning. With `bake`, the `image` of each service in the Compose config is checked instead.
+
+Use it in a step that only builds and pushes, and `run` in a later step (with `require-prebuild` if you want). If `run` is in the same step, it doesn't find the existing image, because its metadata is only recorded at push time, so Compose builds or pulls the service anyway.
 
 The default is `false`.
 
