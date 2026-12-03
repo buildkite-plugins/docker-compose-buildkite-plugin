@@ -75,6 +75,9 @@ configuration:
       minimum: 1
     cache-to-default-branch-only:
       type: boolean
+    cleanup-timeout-on-cancel:
+      type: integer
+      minimum: 2
     cli-version:
       oneOf:
         - type: string
@@ -217,6 +220,7 @@ configuration:
     cache-per-branch: [ build ]
     cache-to: [ build ]
     cache-to-default-branch-only: [ cache-to ]
+    cleanup-timeout-on-cancel: [ run ]
     command: [ run ]
     dependencies: [ run ]
     entrypoint: [ run ]

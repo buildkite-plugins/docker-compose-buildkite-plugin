@@ -306,7 +306,7 @@ Note that rules regarding [environment variable interpolation](https://buildkite
 
 #### `graceful-shutdown` (run only, boolean)
 
-Gracefully shuts down all containers via 'docker-compose stop`.
+Gracefully shuts down all containers via 'docker-compose stop`. When the job is cancelled or times out, this gets half of [`cleanup-timeout-on-cancel`](#cleanup-timeout-on-cancel-run-only-integer), but at least 2 seconds, before the containers are force-removed.
 
 The default is `false`.
 
@@ -315,6 +315,18 @@ The default is `false`.
 Prevent the removal of volumes after the command has been run.
 
 The default is `false`.
+
+#### `cleanup-timeout-on-cancel` (run only, integer)
+
+Maximum seconds the `pre-exit` cleanup may take when the job is cancelled or times out. Minimum: `2`.
+
+The agent kills the job's processes once its [`cancel-signal-timeout`](https://buildkite.com/docs/agent/self-hosted/configure#cancel-signal-timeout) (10 seconds by default, counted from the cancel) runs out, and that includes the `pre-exit` hook. Killing the `docker` CLI doesn't stop the containers, so the cleanup force-removes the project's containers first, then runs `docker compose down --remove-orphans --timeout 0` with whatever time is left. With `graceful-shutdown`, containers get half of this time to stop.
+
+Stopping and force-removing each get at least 2 seconds, so with `graceful-shutdown` and a value below `4`, the cleanup can take up to 4 seconds.
+
+When the job isn't cancelled, the cleanup may take up to 90 seconds.
+
+The default is half of the agent's `cancel-signal-timeout`, read from `BUILDKITE_CANCEL_SIGNAL_TIMEOUT` (agent v4) or `BUILDKITE_CANCEL_GRACE_PERIOD` (agent v3), with a minimum of 2 seconds. That's 5 seconds with the agent's default of 10, and it follows the agent's setting if you raise it.
 
 #### `no-cache` (build and run only, boolean)
 
