@@ -99,11 +99,35 @@ if [[ "$(plugin_read_config CACHE_PER_BRANCH "false")" == "true" ]] && \
   echo "Using per-branch caches with tag suffix '${cache_branch_suffix}'"
 fi
 
+# With skip-build-if-exists, services whose push targets are all in the registry
+# already are neither built nor pushed (bake checks the images it would push itself)
+skipped_services=()
+if [[ "$(plugin_read_config SKIP_BUILD_IF_EXISTS "false")" == "true" ]] && \
+  [[ "$(plugin_read_config BAKE "false")" != "true" ]] ; then
+  for service_name in $(plugin_read_list BUILD) ; do
+    push_images=()
+    for line in $(plugin_read_list PUSH) ; do
+      push_target="$(expand_push_target "$line")"
+      if [[ "${push_target%%:*}" == "${service_name}" ]] ; then
+        push_image="${push_target#"${service_name}"}"
+        push_images+=("${push_image#:}")
+      fi
+    done
+
+    if images_already_pushed "${service_name}" ${push_images[@]+"${push_images[@]}"} ; then
+      skipped_services+=("${service_name}")
+    fi
+  done
+fi
 
 # Run through all images in the build property, either a single item or a list
 # and build up a list of service name, image name and optional cache-froms and cache-tos to
 # write into a docker-compose override file
 for service_name in $(plugin_read_list BUILD) ; do
+  if in_array "${service_name}" "${skipped_services[@]+"${skipped_services[@]}"}" ; then
+    continue
+  fi
+
   target="$(plugin_read_config TARGET "")"
   image_name="" # no longer used here
 
@@ -151,8 +175,17 @@ services=()
 
 # Parse the list of services to build into an array
 while read -r line ; do
-  [[ -n "$line" ]] && services+=("$line")
+  [[ -n "$line" ]] || continue
+  if in_array "$line" "${skipped_services[@]+"${skipped_services[@]}"}" ; then
+    continue
+  fi
+  services+=("$line")
 done <<< "$(plugin_read_list BUILD)"
+
+if [[ ${#services[@]} -eq 0 ]] ; then
+  echo "~~~ :docker: All services already exist, skipping the build"
+  return 0
+fi
 
 # When `bake` is enabled, build (and push) with `docker buildx bake` instead of
 # `docker compose build`, which avoids loading the image into the local daemon.

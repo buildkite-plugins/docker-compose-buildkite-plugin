@@ -283,6 +283,29 @@ steps:
 
 If you want to use environment variables in the `push` element, you will need to activate the (unsafe) option `expand-push-vars` (and most likely escape it using `$$VARIABLE_NAME` to ensure they are not interpolated when the pipeline is uploaded).
 
+### Skipping the build when the image already exists
+
+If the tag you push to identifies the content of the image (for example a hash of its Dockerfile computed when the pipeline is uploaded), you can skip building and pushing it again when that tag is already in the registry. Later steps using `require-prebuild` still get the image:
+
+```yml
+steps:
+  - label: ":docker: Build the CI image"
+    key: ci-image
+    plugins:
+      - docker-compose#v5.17.1:
+          build: ci
+          push: "ci:index.docker.io/myorg/ci:${CI_IMAGE_HASH}"
+          skip-build-if-exists: true
+
+  - label: ":hammer: Tests"
+    depends_on: ci-image
+    command: make test
+    plugins:
+      - docker-compose#v5.17.1:
+          run: ci
+          require-prebuild: true
+```
+
 ### Reusing caches from images
 
 A newly spawned agent won't contain any of the docker caches for the first run which will result in a long build step. To mitigate this you can reuse caches from a previously built image (if it was pushed from a previous build):
