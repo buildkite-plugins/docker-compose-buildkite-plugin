@@ -5,6 +5,7 @@ load '../lib/shared'
 load '../lib/run'
 
 setup () {
+  export HIDE_PROMPT=1
   run_docker_compose() {
     # shellcheck disable=2317 # funtion used by loaded scripts
     stubbed_run_docker_compose "$@"
@@ -53,115 +54,176 @@ setup () {
      assert_output $'4\n1'
    }
 @test "Default cleanup of docker-compose" {
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : printf 'abc\\ndef\\n'" \
+    "rm --force --volumes abc def : echo docker \$@ >&2"
   stub stubbed_run_docker_compose \
-    "kill : echo \$@" \
-    "rm --force -v : echo \$@" \
-    "down --remove-orphans --volumes : echo \$@"
+    "down --remove-orphans --timeout 0 --volumes : echo compose \$@"
 
   run compose_cleanup
 
   assert_success
-  assert_equal "${lines[0]}" "kill"
-  assert_equal "${lines[1]}" "rm --force -v"
-  assert_equal "${lines[2]}" "down --remove-orphans --volumes"
+  assert_equal "${lines[0]}" "docker rm --force --volumes abc def"
+  assert_equal "${lines[1]}" "compose down --remove-orphans --timeout 0 --volumes"
 
+  unstub docker
+  unstub stubbed_run_docker_compose
+}
+
+@test "Cleanup skips container removal when the project has no containers" {
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : true"
+  stub stubbed_run_docker_compose \
+    "down --remove-orphans --timeout 0 --volumes : echo compose \$@"
+
+  run compose_cleanup
+
+  assert_success
+  assert_output "compose down --remove-orphans --timeout 0 --volumes"
+
+  unstub docker
   unstub stubbed_run_docker_compose
 }
 
 @test "Possible to gracefully shutdown containers in docker-compose cleanup" {
   export BUILDKITE_PLUGIN_DOCKER_COMPOSE_GRACEFUL_SHUTDOWN=1
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : echo abc" \
+    "rm --force --volumes abc : echo docker \$@ >&2"
   stub stubbed_run_docker_compose \
-    "stop : echo \$@" \
-    "rm --force -v : echo \$@" \
-    "down --remove-orphans --volumes : echo \$@"
+    "stop : echo compose \$@" \
+    "down --remove-orphans --timeout 0 --volumes : echo compose \$@"
 
   run compose_cleanup
 
   assert_success
-  assert_equal "${lines[0]}" "stop"
-  assert_equal "${lines[1]}" "rm --force -v"
-  assert_equal "${lines[2]}" "down --remove-orphans --volumes"
+  assert_equal "${lines[0]}" "compose stop"
+  assert_equal "${lines[1]}" "docker rm --force --volumes abc"
+  assert_equal "${lines[2]}" "compose down --remove-orphans --timeout 0 --volumes"
 
+  unstub docker
   unstub stubbed_run_docker_compose
 }
 
 @test "Possible to skip volume destruction in docker-compose cleanup" {
   export BUILDKITE_PLUGIN_DOCKER_COMPOSE_LEAVE_VOLUMES=1
-
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : echo abc" \
+    "rm --force abc : echo docker \$@ >&2"
   stub stubbed_run_docker_compose \
-    "kill : echo \$@" \
-    "rm --force : echo \$@" \
-    "down --remove-orphans : echo \$@"
+    "down --remove-orphans --timeout 0 : echo compose \$@"
 
   run compose_cleanup
 
   assert_success
-  assert_equal "${lines[0]}" "kill"
-  assert_equal "${lines[1]}" "rm --force"
-  assert_equal "${lines[2]}" "down --remove-orphans"
+  assert_equal "${lines[0]}" "docker rm --force abc"
+  assert_equal "${lines[1]}" "compose down --remove-orphans --timeout 0"
 
+  unstub docker
   unstub stubbed_run_docker_compose
 }
 
-@test "cleanup returns failure on kill failure" {
+@test "cleanup still runs down when listing containers fails" {
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : exit 1"
   stub stubbed_run_docker_compose \
-    "kill : exit 1" \
-    "rm --force -v : echo \$@" \
-    "down --remove-orphans --volumes : echo \$@"
+    "down --remove-orphans --timeout 0 --volumes : echo compose \$@"
 
   run compose_cleanup
 
   assert_failure 1
+  assert_output "compose down --remove-orphans --timeout 0 --volumes"
 
-  assert_equal "${lines[0]}" "rm --force -v"
-  assert_equal "${lines[1]}" "down --remove-orphans --volumes"
-
+  unstub docker
   unstub stubbed_run_docker_compose
 }
 
 @test "cleanup returns failure on rm failure" {
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : echo abc" \
+    "rm --force --volumes abc : exit 1"
   stub stubbed_run_docker_compose \
-    "kill : echo \$@" \
-    "rm --force -v : exit 1" \
-    "down --remove-orphans --volumes : echo \$@"
+    "down --remove-orphans --timeout 0 --volumes : echo compose \$@"
 
   run compose_cleanup
 
   assert_failure 1
+  assert_output "compose down --remove-orphans --timeout 0 --volumes"
 
-  assert_equal "${lines[0]}" "kill"
-  assert_equal "${lines[1]}" "down --remove-orphans --volumes"
-
+  unstub docker
   unstub stubbed_run_docker_compose
 }
 
 @test "cleanup returns failure on down failure" {
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : echo abc" \
+    "rm --force --volumes abc : echo docker \$@ >&2"
   stub stubbed_run_docker_compose \
-    "kill : echo \$@" \
-    "rm --force -v : echo \$@" \
-    "down --remove-orphans --volumes : exit 1"
+    "down --remove-orphans --timeout 0 --volumes : exit 1"
 
   run compose_cleanup
 
   assert_failure 1
+  assert_output "docker rm --force --volumes abc"
 
-  assert_equal "${lines[0]}" "kill"
-  assert_equal "${lines[1]}" "rm --force -v"
-
+  unstub docker
   unstub stubbed_run_docker_compose
 }
 
-@test "cleanup returns 2 failures on kill and down failure" {
+@test "cleanup returns 2 failures on graceful stop and down failure" {
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_GRACEFUL_SHUTDOWN=1
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : echo abc" \
+    "rm --force --volumes abc : echo docker \$@ >&2"
   stub stubbed_run_docker_compose \
-    "kill : exit 1" \
-    "rm --force -v : echo \$@" \
-    "down --remove-orphans --volumes : exit 1"
+    "stop : exit 1" \
+    "down --remove-orphans --timeout 0 --volumes : exit 1"
 
   run compose_cleanup
 
   assert_failure 2
+  assert_output "docker rm --force --volumes abc"
 
-  assert_output "rm --force -v"
+  unstub docker
+  unstub stubbed_run_docker_compose
+}
 
+@test "cancelled job cleanup stops within cleanup-timeout-on-cancel" {
+  export BUILDKITE_JOB_CANCELLED=true
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_CLEANUP_TIMEOUT_ON_CANCEL=3
+  # a slow dockerd: removing the containers takes longer than the whole budget
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : echo abc" \
+    "rm --force --volumes abc : sleep 9997"
+
+  local start=$SECONDS
+  run compose_cleanup
+
+  assert_failure 2
+  [[ $((SECONDS - start)) -lt 5 ]]
+  assert_output --partial "limiting cleanup to 3s"
+  assert_output --partial "Out of cleanup time, skipping docker compose down"
+  ! pgrep -f "sleep 9997" >/dev/null 2>&1
+
+  # the killed rm stub can't record its call, so only remove the stub
+  unstub docker || true
+}
+
+@test "cancelled job cleanup removes containers before down within the budget" {
+  export BUILDKITE_JOB_CANCELLED=true
+  stub docker \
+    "ps -a --filter label=com.docker.compose.project=buildkite -q : echo abc" \
+    "rm --force --volumes abc : echo docker \$@ >&2"
+  stub stubbed_run_docker_compose \
+    "down --remove-orphans --timeout 0 --volumes : echo compose \$@"
+
+  run compose_cleanup
+
+  assert_success
+  assert_line --index 0 "Job was cancelled, limiting cleanup to 5s"
+  assert_line --index 1 "docker rm --force --volumes abc"
+  assert_line --index 2 "compose down --remove-orphans --timeout 0 --volumes"
+
+  unstub docker
   unstub stubbed_run_docker_compose
 }
