@@ -79,7 +79,7 @@ if [[ "${builder_use}" == "true" ]]; then
         exit 1
     fi
 else
-    current_builder=$(docker buildx inspect | grep -m 1 "Name" | awk '{print $2}') || true
-    current_builder_driver=$(docker buildx inspect | grep -m 1 "Driver" | awk '{print $2}') || true
+    current_builder=$(docker buildx inspect | awk '/Name/ {print $2; exit}') || true
+    current_builder_driver=$(docker buildx inspect | awk '/Driver/ {print $2; exit}') || true
     echo "~~~ :docker: Using Default Builder '${current_builder}' with Driver '${current_builder_driver}'"
 fi
