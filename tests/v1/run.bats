@@ -837,6 +837,34 @@ cmd3"
   unstub buildkite-agent
 }
 
+@test "Run with env-propagation-list and default environment setting the same key" {
+  # Agent-level defaults are appended after env-propagation-list, so a
+  # propagated host value cannot override the agent-level value
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_RUN=myservice
+  export BUILDKITE_COMMAND=pwd
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_CHECK_LINKED_CONTAINERS=false
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_CLEANUP=false
+  export BUILDKITE_PLUGIN_DOCKER_COMPOSE_ENV_PROPAGATION_LIST="LIST_OF_VARS"
+  export LIST_OF_VARS="HTTPS_PROXY"
+  export BUILDKITE_DOCKER_DEFAULT_ENVIRONMENT="HTTPS_PROXY=http://agent-proxy"
+
+  stub docker-compose \
+    "-f docker-compose.yml -p buildkite1111 -f docker-compose.buildkite-1-override.yml pull myservice : echo pulled myservice" \
+    "-f docker-compose.yml -p buildkite1111 -f docker-compose.buildkite-1-override.yml up -d --scale myservice=0 myservice : echo started dependencies for myservice" \
+    "-f docker-compose.yml -p buildkite1111 -f docker-compose.buildkite-1-override.yml run --name buildkite1111_myservice_build_1 -e HTTPS_PROXY -e HTTPS_PROXY=http://agent-proxy -T --rm myservice /bin/sh -e -c 'pwd' : echo ran myservice with environment"
+
+  stub buildkite-agent \
+    "meta-data exists docker-compose-plugin-built-image-tag-myservice : exit 0" \
+    "meta-data get docker-compose-plugin-built-image-tag-myservice : echo myimage"
+
+  run "$PWD"/hooks/command
+
+  assert_success
+  assert_output --partial "ran myservice with environment"
+  unstub docker-compose
+  unstub buildkite-agent
+}
+
 @test "Run with default environment containing a value with spaces" {
   # Only the leading and trailing whitespace of an entry is trimmed (the space
   # before FOO), the spaces inside a value are preserved and the whole entry is

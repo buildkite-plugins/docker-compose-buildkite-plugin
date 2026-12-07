@@ -583,9 +583,9 @@ The default is `false`.
 
 ### Agent-level defaults
 
-The following are not plugin options: they are environment variables read from the agent's own environment when the `run` command executes. Exporting them from an agent `environment` or `pre-command` hook applies volumes and environment variables to every container the plugin runs, on every pipeline, without editing any pipeline's configuration.
+The following are not plugin options: they are environment variables read from the agent's own environment when the `run` command executes. Exporting them from an agent `environment` or `pre-command` hook applies volumes and environment variables to each `run` container, on every pipeline, without editing any pipeline's configuration.
 
-Both are `;` (semicolon) delimited lists. Each entry is trimmed of leading and trailing whitespace and empty entries are ignored, so stray or repeated delimiters are harmless. That makes it safe for several hooks to append to the same variable, even when none of them ran first:
+Both are `;` (semicolon) delimited lists. Each entry is trimmed of leading and trailing whitespace and empty entries are ignored, so stray or repeated delimiters are harmless. Entries cannot contain a literal `;` or a newline: a `;` always splits entries, and everything after the first newline is silently dropped, so neither variable can carry a value such as a multiline key. That makes it safe for several hooks to append to the same variable, even when none of them ran first:
 
 ```bash
 export BUILDKITE_DOCKER_DEFAULT_VOLUMES="/usr/local/bin/my-tool:/usr/local/bin/my-tool:ro; ${BUILDKITE_DOCKER_DEFAULT_VOLUMES:-}"
@@ -610,7 +610,7 @@ export BUILDKITE_DOCKER_DEFAULT_VOLUMES="/usr/local/bin/build-helper:/usr/local/
 
 A list of environment variables, each passed to the container as an `-e` argument. Entries can be a bare `KEY`, whose value is inherited from the agent environment, or an explicit `KEY=VALUE`. A value may contain spaces (`KEY=some value`); only the entry's leading and trailing whitespace is trimmed.
 
-These are added after the values from the step's `env`/`environment` option, so where the same key is set in both, the agent-level entry is the last `-e` Docker receives and is the one that applies.
+These are added after every other environment variable source the plugin propagates: the step's `env`/`environment`, `propagate-environment`, `propagate-aws-auth-tokens`, `propagate-gcp-auth-tokens` and `env-propagation-list` options. Where the same key is also set by one of those, the agent-level entry is the last `-e` Docker receives and is the one that applies.
 
 ```bash
 # in the agent's environment hook
