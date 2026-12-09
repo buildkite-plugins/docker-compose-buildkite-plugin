@@ -1,41 +1,98 @@
 #!/bin/bash
 
+# Removes the project's containers, networks and (unless leave-volumes) volumes
+# within a total time budget. When the job is cancelled or times out, the agent
+# SIGKILLs this hook once its cancel-signal-timeout (10s by default, counted from
+# the cancel) runs out. That only kills the docker CLI; dockerd keeps the
+# containers running. So the containers are force-removed first, with plain
+# docker calls that don't need Compose, and the budget is kept short.
 compose_cleanup() {
-  local FAILURES=0
-  local deadline="${_CLEANUP_DEADLINE:-30}"
+  local failures=0
+  local budget
 
-  if [[ "$(plugin_read_config GRACEFUL_SHUTDOWN 'false')" == "false" ]]; then
-    SIGNAL="kill"
+  if [[ "${BUILDKITE_JOB_CANCELLED:-false}" == "true" ]]; then
+    budget="$(plugin_read_config CLEANUP_TIMEOUT_ON_CANCEL "")"
+    if [[ -z "$budget" ]]; then
+      # Half of the agent's cancel window, leaving the rest for the command
+      # to stop and for other pre-exit hooks
+      budget=$(( $(agent_cancel_signal_timeout) / 2 ))
+      budget=$(( budget > 2 ? budget : 2 ))
+    fi
+    echo "Job was cancelled, limiting cleanup to ${budget}s" >&2
   else
-    SIGNAL="stop"
+    budget="${_CLEANUP_DEADLINE:-90}"
   fi
 
-  # Send all containers the corresponding signal
-  if ! run_with_deadline "$deadline" run_docker_compose "${SIGNAL}"; then
-    FAILURES=$((FAILURES + 1))
+  local end=$((SECONDS + budget))
+  local remove_volumes=true
+  if [[ "$(plugin_read_config LEAVE_VOLUMES 'false')" != "false" ]]; then
+    remove_volumes=false
   fi
 
-  # `compose down` doesn't support force removing images
-  RM_PARAMS=(rm --force)
-  if [[ "$(plugin_read_config LEAVE_VOLUMES 'false')" == "false" ]]; then
-    RM_PARAMS+=(-v)
+  # Let containers handle SIGTERM, using up to half of the budget
+  if [[ "$(plugin_read_config GRACEFUL_SHUTDOWN 'false')" != "false" ]]; then
+    local stop_budget=$(( (end - SECONDS) / 2 ))
+    if ! run_with_deadline "$(( stop_budget > 2 ? stop_budget : 2 ))" run_docker_compose stop; then
+      failures=$((failures + 1))
+    fi
   fi
 
-  if ! run_with_deadline "$deadline" run_docker_compose "${RM_PARAMS[@]}"; then
-    FAILURES=$((FAILURES + 1))
+  # Kill and remove the containers. This runs even when the budget is spent,
+  # because leftover containers keep using the host's memory and CPU.
+  local remaining=$((end - SECONDS))
+  if ! run_with_deadline "$(( remaining > 2 ? remaining : 2 ))" remove_project_containers "$remove_volumes"; then
+    failures=$((failures + 1))
   fi
 
-  # Stop and remove all the linked services and network
-  DOWN_PARAMS=(down --remove-orphans)
-  if [[ "$(plugin_read_config LEAVE_VOLUMES 'false')" == "false" ]]; then
-    DOWN_PARAMS+=(--volumes)
+  # Remove the networks, volumes and anything the step above missed
+  local down_params=(down --remove-orphans --timeout 0)
+  if [[ "$remove_volumes" == "true" ]]; then
+    down_params+=(--volumes)
   fi
 
-  if ! run_with_deadline "$deadline" run_docker_compose "${DOWN_PARAMS[@]}"; then
-    FAILURES=$((FAILURES + 1))
+  remaining=$((end - SECONDS))
+  if [[ "$remaining" -lt 2 ]]; then
+    echo "+++ :warning: Out of cleanup time, skipping docker compose ${down_params[*]}" >&2
+    failures=$((failures + 1))
+  elif ! run_with_deadline "$remaining" run_docker_compose "${down_params[@]}"; then
+    failures=$((failures + 1))
   fi
 
-  return "${FAILURES}"
+  return "${failures}"
+}
+
+# Prints the agent's cancel-signal-timeout in whole seconds. Agent v4 sets
+# BUILDKITE_CANCEL_SIGNAL_TIMEOUT as a Go duration such as "10s" or "1m30s";
+# agent v3 sets BUILDKITE_CANCEL_GRACE_PERIOD in seconds. Defaults to 10.
+agent_cancel_signal_timeout() {
+  local timeout="${BUILDKITE_CANCEL_SIGNAL_TIMEOUT:-}"
+
+  if [[ "$timeout" =~ ^(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)(\.[0-9]+)?s)?$ && -n "$timeout" ]]; then
+    echo $(( 10#${BASH_REMATCH[2]:-0} * 3600 + 10#${BASH_REMATCH[4]:-0} * 60 + 10#${BASH_REMATCH[6]:-0} ))
+  elif [[ "${BUILDKITE_CANCEL_GRACE_PERIOD:-}" =~ ^[0-9]+$ ]]; then
+    echo "$BUILDKITE_CANCEL_GRACE_PERIOD"
+  else
+    echo 10
+  fi
+}
+
+# Force-removes all of the project's containers, running or not
+remove_project_containers() {
+  local remove_volumes="$1"
+  local ids
+
+  ids="$(docker_ps_by_project -q)" || return 1
+  if [[ -z "$ids" ]]; then
+    return 0
+  fi
+
+  local rm_params=(rm --force)
+  if [[ "$remove_volumes" == "true" ]]; then
+    rm_params+=(--volumes)
+  fi
+
+  # shellcheck disable=SC2086 # split the newline-separated IDs
+  plugin_prompt_and_run docker "${rm_params[@]}" $ids >/dev/null
 }
 
 # Checks for failed containers and writes logs for them the the provided dir
