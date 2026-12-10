@@ -263,6 +263,16 @@ if [[ -n "$(plugin_read_config ENV_PROPAGATION_LIST)" ]]; then
   done
 fi
 
+# Parse BUILDKITE_DOCKER_DEFAULT_ENVIRONMENT delimited by semi-colons, normalized to
+# ignore spaces and leading or trailing semi-colons
+# This must follow every other environment propagation block: docker keeps the last
+# -e for a key, and the agent-level value is meant to win.
+IFS=';' read -r -a default_environment <<< "${BUILDKITE_DOCKER_DEFAULT_ENVIRONMENT:-}"
+for env in "${default_environment[@]:-}" ; do
+  trimmed_env="$(echo -n "$env" | sed -e 's/^[[:space:]]*//' | sed -e 's/[[:space:]]*$//')"
+  [[ -n "$trimmed_env" ]] && run_params+=("-e" "$trimmed_env")
+done
+
 while IFS=$'\n' read -r vol ; do
   [[ -n "${vol:-}" ]] && run_params+=("-v" "$(expand_relative_volume_path "$vol")")
 done <<< "$(plugin_read_list VOLUMES)"
