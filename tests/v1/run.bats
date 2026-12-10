@@ -785,7 +785,7 @@ cmd3"
 
 @test "Run with default environment, extra delimiters" {
   # Tests introduction of extra delimiters, as would occur if
-  # EXPORT BUILDKITE_DOCKER_DEFAULT_ENVIRONMENT="FOO; ${BUILDKITE_DOCKER_DEFAULT_ENVIRONMENT:-}"
+  # export BUILDKITE_DOCKER_DEFAULT_ENVIRONMENT="FOO; ${BUILDKITE_DOCKER_DEFAULT_ENVIRONMENT:-}"
   # was used with no existing value
   export BUILDKITE_PLUGIN_DOCKER_COMPOSE_RUN=myservice
   export BUILDKITE_COMMAND=pwd
