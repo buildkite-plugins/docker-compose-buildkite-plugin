@@ -171,7 +171,7 @@ Default: `false`
 
 Whether to automatically mount the `buildkite-agent` binary and pass its associated environment variables into the container.
 
-When enabled, the plugin looks for `buildkite-agent` on the host's `PATH` unless `BUILDKITE_AGENT_BINARY_PATH` is set to a nonempty value. **Important:** A nonempty `BUILDKITE_AGENT_BINARY_PATH` tells the plugin to use that path and attempt the mount even when this option is `false`.
+When enabled, the plugin looks for `buildkite-agent` on the host's `PATH` unless `BUILDKITE_AGENT_BINARY_PATH` is set to a nonempty value. **Important:** A nonempty `BUILDKITE_AGENT_BINARY_PATH` tells the plugin to use that path, attempt the mount, and pass the associated agent environment variables, including `BUILDKITE_AGENT_ACCESS_TOKEN`, even when `mount-buildkite-agent` is `false`.
 
 The plugin mounts the binary at `/usr/bin/buildkite-agent`. This mount is not supported for Windows containers. For Linux containers, use a Linux build compatible with the container's architecture.
 
