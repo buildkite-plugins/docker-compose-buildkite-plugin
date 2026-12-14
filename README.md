@@ -107,6 +107,8 @@ Whether or not to automatically propagate all pipeline environment variables int
 
 **Important**: only pipeline environment variables will be propagated (what you see in the Buildkite UI, those listed in `$BUILDKITE_ENV_FILE`). This does not include variables exported in preceding `environment` hooks. If you wish for those to be propagated you will need to list them specifically or use `env-propagation-list`.
 
+`BUILDKITE_AGENT_ENDPOINT` and any `BUILDKITE_REQUEST_HEADER_*` variables are also propagated when set, so `buildkite-agent` commands in the container reach the same Agent API as the host agent.
+
 #### `propagate-aws-auth-tokens` (run only, boolean)
 
 Whether or not to automatically propagate aws authentication environment variables into the Docker container. Avoiding the need to be specified with `environment`. This is useful for example if you are using an assume role plugin or you want to pass the role of an agent running in ECS or EKS to the Docker container.
@@ -141,6 +143,26 @@ Whether to skip the repository checkout phase. This is useful for steps that use
 
 **Important**: as the code repository will not be available in the step, you need to ensure that any files used (like the Docker Compose files or scripts to be executed) are present in some other way (like using artifacts or pre-baked into the images used).
 
+#### `skip-build-if-exists` (build only, boolean)
+
+Before building, check with `docker manifest inspect` whether the images a service is pushed to are already in the registry, and if they all are, skip building and pushing that service. The metadata for the service (and any `build-alias`) is still set to the existing image, so later `run` steps use it as if it had just been pushed. This is meant for build and push steps where the tag identifies the content of the image, like a hash of its Dockerfile:
+
+```yaml
+steps:
+  - label: ":docker: Build the CI image"
+    plugins:
+      - docker-compose#v5.17.1:
+          build: ci
+          push: "ci:my.registry/ci:${CI_IMAGE_HASH}"
+          skip-build-if-exists: true
+```
+
+Each service is checked on its own, and only the ones that are missing get built. Only `push` entries in the `service:image:tag` form can be checked, so a service pushed without a tag is always built. If the registry answers that the image does not exist the service is built and pushed as usual, and any other error (like the registry not being reachable) is printed as a warning and the service is built as if this option was off. Note that `docker manifest inspect` reports a registry refusing access (like wrong or expired credentials) the same way as a missing image, so in that case the service is built without a warning. With `bake`, the `image` of each service in the Compose config is checked instead.
+
+Use it in a step that only builds and pushes, and `run` in a later step (with `require-prebuild` if you want). If `run` is in the same step, it doesn't find the existing image, because its metadata is only recorded at push time, so Compose builds or pulls the service anyway.
+
+The default is `false`.
+
 #### `skip-pull` (build and run only, boolean)
 
 Completely avoid running any `pull` command. Images being used will need to be present in the machine from before or have been built in the same step. Could be useful to avoid hitting rate limits when you can be sure the operation is unnecessary. Note that it is possible other commands run in the plugin's lifecycle will trigger a pull of necessary images.
@@ -169,7 +191,7 @@ Default: `false`
 
 #### `mount-buildkite-agent` (run only, boolean)
 
-Whether to automatically mount the `buildkite-agent` binary and pass its associated environment variables into the container.
+Whether to automatically mount the `buildkite-agent` binary and associated environment variables from the host agent machine into the container. This propagates `BUILDKITE_JOB_ID`, `BUILDKITE_BUILD_ID`, `BUILDKITE_AGENT_ACCESS_TOKEN`, the job API socket variables, and, when set, `BUILDKITE_AGENT_ENDPOINT` and any `BUILDKITE_REQUEST_HEADER_*` variables (such as the header that routes requests to the right Agent API shard).
 
 When enabled, the plugin looks for `buildkite-agent` on the host's `PATH` unless `BUILDKITE_AGENT_BINARY_PATH` is set to a nonempty value. **Important:** A nonempty `BUILDKITE_AGENT_BINARY_PATH` tells the plugin to use that path, attempt the mount, and pass the associated agent environment variables, including `BUILDKITE_AGENT_ACCESS_TOKEN`, even when `mount-buildkite-agent` is `false`.
 

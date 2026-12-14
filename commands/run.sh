@@ -184,6 +184,10 @@ if [[ "$(plugin_read_config PROPAGATE_ENVIRONMENT "false")" =~ ^(true|on|1)$ ]] 
   else
     echo -n "🚨 Not propagating environment variables to container as \$BUILDKITE_ENV_FILE is not set"
   fi
+  # The agent adds these after writing $BUILDKITE_ENV_FILE, so they are not in it
+  for var in $(agent_api_env_vars) ; do
+    run_params+=("-e" "${var}")
+  done
 fi
 
 # Propagate AWS credentials if requested
@@ -395,6 +399,9 @@ if [[ -n "${BUILDKITE_AGENT_BINARY_PATH:-}" ]] ; then
     "-e" "BUILDKITE_AGENT_ACCESS_TOKEN"
     "-v" "$BUILDKITE_AGENT_BINARY_PATH:/usr/bin/buildkite-agent"
   )
+  for var in $(agent_api_env_vars) ; do
+    run_params+=("-e" "${var}")
+  done
   if [[ -n "${BUILDKITE_AGENT_JOB_API_SOCKET:-}" ]] ; then
     run_params+=(
       "-e" "BUILDKITE_AGENT_JOB_API_SOCKET"

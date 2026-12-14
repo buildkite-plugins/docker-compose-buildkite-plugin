@@ -45,6 +45,22 @@ function build_with_bake() {
     run_docker_compose config > "${resolved_config}"
   fi
 
+  local compose_config service image bake_services=()
+  compose_config="$(cat "${resolved_config}")"
+
+  # With skip-build-if-exists, leave out the services whose image is already in
+  # the registry; their metadata is still recorded below
+  if [[ "$(plugin_read_config SKIP_BUILD_IF_EXISTS "false")" == "true" ]] ; then
+    for service in "${services[@]}" ; do
+      image="$(compose_image_for_service "$service" "$compose_config")"
+      if ! images_already_pushed "${service}" "${image}" ; then
+        bake_services+=("${service}")
+      fi
+    done
+  else
+    bake_services=("${services[@]}")
+  fi
+
   local bake_params=(buildx bake --file "${resolved_config}")
 
   if [[ -n "$(plugin_read_config BUILDER_NAME "")" ]] && [[ "$(plugin_read_config BUILDER_USE "false")" == "true" ]]; then
@@ -81,19 +97,22 @@ function build_with_bake() {
     [[ -n "${arg:-}" ]] && bake_params+=(--set "*.args.${arg}")
   done <<< "$(plugin_read_list ARGS)"
 
-  bake_params+=("${services[@]}")
+  if [[ ${#bake_services[@]} -gt 0 ]] ; then
+    bake_params+=("${bake_services[@]}")
 
-  echo "${group_type} :docker: Building and pushing services with bake: ${services[*]}"
-  plugin_prompt_and_must_run docker "${bake_params[@]}"
+    echo "${group_type} :docker: Building and pushing services with bake: ${bake_services[*]}"
+    plugin_prompt_and_must_run docker "${bake_params[@]}"
+  else
+    echo "~~~ :docker: All services already exist, skipping the build"
+  fi
 
   # Record the pushed image for each service so later run steps pull it instead
   # of falling back to a rebuild (mirrors the push command's behaviour). The
   # image names come from the config resolved above, so `docker compose config`
   # runs once regardless of the number of services.
   if [[ "$(plugin_read_config PUSH_METADATA "true")" == "true" ]] ; then
-    local prebuilt_image_namespace compose_config service image
+    local prebuilt_image_namespace
     prebuilt_image_namespace="$(plugin_read_config PREBUILT_IMAGE_NAMESPACE 'docker-compose-plugin-')"
-    compose_config="$(cat "${resolved_config}")"
     for service in "${services[@]}" ; do
       image="$(compose_image_for_service "$service" "$compose_config")"
       if [[ -n "$image" ]] ; then
