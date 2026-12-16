@@ -193,6 +193,10 @@ Default: `false`
 
 Whether to automatically mount the `buildkite-agent` binary and associated environment variables from the host agent machine into the container. This propagates `BUILDKITE_JOB_ID`, `BUILDKITE_BUILD_ID`, `BUILDKITE_AGENT_ACCESS_TOKEN`, the job API socket variables, and, when set, `BUILDKITE_AGENT_ENDPOINT` and any `BUILDKITE_REQUEST_HEADER_*` variables (such as the header that routes requests to the right Agent API shard).
 
+When enabled, the plugin looks for `buildkite-agent` on the host's `PATH` unless `BUILDKITE_AGENT_BINARY_PATH` is set to a nonempty value. **Important:** A nonempty `BUILDKITE_AGENT_BINARY_PATH` tells the plugin to use that path, attempt the mount, and pass the associated agent environment variables, including `BUILDKITE_AGENT_ACCESS_TOKEN`, even when `mount-buildkite-agent` is `false`.
+
+The plugin mounts the binary at `/usr/bin/buildkite-agent`. This mount is not supported for Windows containers. For Linux containers, use a Linux build compatible with the container's architecture.
+
 Default: `false`
 
 #### `mount-checkout` (run only, boolean or string)
