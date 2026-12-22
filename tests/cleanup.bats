@@ -17,9 +17,9 @@ load '../lib/run'
   export BUILDKITE_PLUGIN_DOCKER_COMPOSE_CLEANUP=true
 
   stub docker \
-    "compose -f docker-compose.yml -p buildkite1111 kill : echo killing containers" \
-    "compose -f docker-compose.yml -p buildkite1111 rm --force -v : echo removing stopped containers" \
-    "compose -f docker-compose.yml -p buildkite1111 down --remove-orphans --volumes : echo removing everything"
+    "ps -a --filter label=com.docker.compose.project=buildkite1111 -q : echo abc" \
+    "rm --force --volumes abc : echo removing containers" \
+    "compose -f docker-compose.yml -p buildkite1111 down --remove-orphans --timeout 0 --volumes : echo removing everything"
 
   run "$PWD"/hooks/pre-exit
 
@@ -39,9 +39,9 @@ load '../lib/run'
   export BUILDKITE_PLUGIN_DOCKER_COMPOSE_CLEANUP=true
 
   stub docker \
-    "compose -f docker-compose.yml -p buildkite1111 kill : exit 1" \
-    "compose -f docker-compose.yml -p buildkite1111 rm --force -v : exit 1" \
-    "compose -f docker-compose.yml -p buildkite1111 down --remove-orphans --volumes : echo removing everything"
+    "ps -a --filter label=com.docker.compose.project=buildkite1111 -q : echo abc" \
+    "rm --force --volumes abc : exit 1" \
+    "compose -f docker-compose.yml -p buildkite1111 down --remove-orphans --timeout 0 --volumes : exit 1"
 
   run "$PWD"/hooks/pre-exit
 
